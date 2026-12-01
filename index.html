@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ポケモンGOにき</title>
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <style>
+    body { margin: 0; padding: 0; font-family: sans-serif; overflow: hidden; }
+    #map { width: 100vw; height: 100vh; }
+    #ui { position: fixed; bottom: 25px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; gap: 10px; width: 90%; justify-content: center; }
+    button { padding: 14px 20px; font-size: 16px; font-weight: bold; border: none; border-radius: 30px; background: #ff3b30; color: white; box-shadow: 0 4px 10px rgba(0,0,0,0.3); cursor: pointer; }
+    #dex { display: none; position: fixed; top: 10%; left: 10%; width: 80%; height: 75%; background: white; z-index: 2000; border-radius: 15px; padding: 20px; box-sizing: border-box; overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    .monster-icon { font-size: 36px; text-align: center; line-height: 40px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="ui">
+    <button onclick="spawnMonsters()">🔍 周囲を探す</button>
+    <button onclick="toggleDex()" style="background:#007aff;">📖 図鑑 (<span id="count">0</span>)</button>
+  </div>
+  <div id="dex">
+    <h2>捕まえたモンスター</h2>
+    <div id="dex-list">まだいません</div>
+    <button onclick="toggleDex()" style="margin-top:20px; width:100%;">閉じる</button>
+  </div>
+
+  <script src="https://unpkg.com"></script>
+  <script>
+    const map = L.map('map').setView([35.6812, 139.7671], 17);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+
+    let playerMarker;
+    let playerLat = 35.6812;
+    let playerLng = 139.7671;
+    let monsters = [];
+    let caught = JSON.parse(localStorage.getItem('caughtMonsters') || '[]');
+    const types = [
+      { name: 'ヒノトカゲ', emoji: '🦎' },
+      { name: 'ミズガメ', emoji: '🐢' },
+      { name: 'ハッパネズミ', emoji: '🐭' },
+      { name: 'レアドラゴン', emoji: '🐉' },
+      { name: 'オバケゴースト', emoji: '👻' }
+    ];
+
+    function updateDex() {
+      document.getElementById('count').innerText = caught.length;
+      document.getElementById('dex-list').innerHTML = caught.length ? caught.map(m => `<p style="font-size:20px;">${m.emoji} ${m.name}</p>`).join('') : 'まだいません';
+    }
+    updateDex();
+
+    function toggleDex() {
+      const dex = document.getElementById('dex');
+      dex.style.display = dex.style.display === 'block' ? 'none' : 'block';
+    }
+
+    navigator.geolocation.watchPosition(pos => {
+      playerLat = pos.coords.latitude;
+      playerLng = pos.coords.longitude;
+      if (!playerMarker) {
+        playerMarker = L.marker([playerLat, playerLng], { icon: L.divIcon({ html: '🧢', className: 'monster-icon', iconSize: [40, 40] }) }).addTo(map);
+        map.setView([playerLat, playerLng], 17);
+        spawnMonsters();
+      } else {
+        playerMarker.setLatLng([playerLat, playerLng]);
+      }
+    }, err => {
+      alert('位置情報（GPS）を許可してください！');
+      spawnMonsters();
+    }, { enableHighAccuracy: true });
+
+    function spawnMonsters() {
+      monsters.forEach(m => map.removeLayer(m));
+      monsters = [];
+      for (let i = 0; i < 6; i++) {
+        const lat = playerLat + (Math.random() - 0.5) * 0.003;
+        const lng = playerLng + (Math.random() - 0.5) * 0.003;
+        const type = types[Math.floor(Math.random() * types.length)];
+        const marker = L.marker([lat, lng], {
+          icon: L.divIcon({ html: type.emoji, className: 'monster-icon', iconSize: [40, 40] })
+        }).addTo(map);
+
+        marker.on('click', () => {
+          if (confirm(`${type.emoji} ${type.name} が現れた！\nボールを投げて捕まえますか？`)) {
+            if (Math.random() > 0.2) {
+              alert(`やったー！ ${type.name} を捕まえた！`);
+              caught.push(type);
+              localStorage.setItem('caughtMonsters', JSON.stringify(caught));
+              updateDex();
+              map.removeLayer(marker);
+            } else {
+              alert(`あぁっ！ ${type.name} はボールから抜け出して逃げた！`);
+              map.removeLayer(marker);
+            }
+          }
+        });
+        monsters.push(marker);
+      }
+    }
+  </script>
+</body>
+</html>
